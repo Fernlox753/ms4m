@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Historial MS4M</title>
+<meta name="claude:search" content="Historial de capturas automáticas del tablero de estados de equipos de MS4M (Sistema Control for Miners). Se recorre por día, hora y minuto para ver cada foto tomada cada cinco minutos y si la pantalla estaba cuadrada, descuadrada o el aplicativo cerrado. Visor de línea de tiempo de capturas de pantalla para sala de control de mina.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Idea: tablero de sala de control. La foto manda; debajo, la línea de tiempo día > hora > minuto. */
+:root {
+  --fondo: #eceeed;
+  --panel: #ffffff;
+  --tinta: #17201d;
+  --tinta-2: #58655f;
+  --linea: #d2d8d4;
+  --acento: #0b6b5d;
+  --sobre-acento: #ffffff;
+  --ok: #1d7f47;
+  --aviso: #a86a10;
+  --critico: #b93425;
+  --info: #2a63a8;
+  --marco-foto: #c9cfcb;
+  --display: "Barlow Condensed", "Arial Narrow", "Segoe UI", sans-serif;
+  --cuerpo: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --fondo: #101513; --panel: #19201d; --tinta: #e5ebe8; --tinta-2: #98a6a0; --linea: #2b3632;
+    --acento: #4cc0ab; --sobre-acento: #06231e; --ok: #4dbf7c; --aviso: #dfa648; --critico: #ee6b5b;
+    --info: #6ba8e6; --marco-foto: #2b3632;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --fondo: #101513; --panel: #19201d; --tinta: #e5ebe8; --tinta-2: #98a6a0; --linea: #2b3632;
+  --acento: #4cc0ab; --sobre-acento: #06231e; --ok: #4dbf7c; --aviso: #dfa648; --critico: #ee6b5b;
+  --info: #6ba8e6; --marco-foto: #2b3632;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--fondo); color: var(--tinta);
+  font: 400 15px/1.45 var(--cuerpo);
+  font-variant-numeric: tabular-nums;
+}
+.pagina { max-width: 1500px; margin: 0 auto; padding: 20px 16px 40px; display: flex; flex-direction: column; gap: 16px; }
+h1, h2 { font-family: var(--display); font-weight: 600; margin: 0; text-wrap: balance; letter-spacing: .01em; }
+h1 { font-size: 30px; line-height: 1.05; }
+h2 { font-size: 20px; text-transform: uppercase; letter-spacing: .06em; color: var(--tinta-2); }
+p { margin: 0; }
+button, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+
+.cabecera { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between; }
+.cabecera p { color: var(--tinta-2); }
+.ultima { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.ultima strong { font-family: var(--display); font-size: 26px; font-weight: 600; line-height: 1; }
+
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px 2px 8px; border-radius: 999px;
+  font-size: 13px; font-weight: 600; border: 1px solid currentColor; white-space: nowrap; }
+.chip::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+[data-estado="ok"] { --e: var(--ok); }
+[data-estado="corregida"] { --e: var(--info); }
+[data-estado="descuadrada"] { --e: var(--aviso); }
+[data-estado="sin_ventana"], [data-estado="error"] { --e: var(--critico); }
+.chip { color: var(--e, var(--tinta-2)); }
+
+.alerta { border-left: 4px solid var(--critico); background: var(--panel); padding: 10px 14px; border-radius: 4px; }
+.alerta[hidden] { display: none; }
+
+.tarjeta { background: var(--panel); border: 1px solid var(--linea); border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+.barra { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.barra .momento { font-family: var(--display); font-size: 34px; font-weight: 600; line-height: 1; margin-right: 4px; }
+.barra .fecha { color: var(--tinta-2); }
+.barra .hueco { flex: 1 1 0; }
+.boton { border: 1px solid var(--linea); background: var(--panel); border-radius: 6px; padding: 6px 12px; cursor: pointer; font-weight: 500; }
+.boton:hover:not(:disabled) { border-color: var(--acento); color: var(--acento); }
+.boton:disabled { opacity: .4; cursor: default; }
+.boton.principal { background: var(--acento); border-color: var(--acento); color: var(--sobre-acento); }
+.boton.principal:hover:not(:disabled) { color: var(--sobre-acento); filter: brightness(1.1); }
+.seguir { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.seguir input { accent-color: var(--acento); width: 16px; height: 16px; }
+.motivo { color: var(--tinta-2); max-width: 90ch; }
+.motivo:empty { display: none; }
+
+.foto { border: 1px solid var(--marco-foto); border-radius: 4px; background: #e4e4e4; overflow: auto; max-height: 78vh; }
+.foto img { display: block; max-width: 100%; height: auto; cursor: zoom-in; }
+.foto.real img { max-width: none; cursor: zoom-out; }
+.sin-foto { padding: 48px 20px; text-align: center; color: #3c4541; background: #e4e4e4; }
+.sin-foto b { display: block; font-family: var(--display); font-size: 24px; margin-bottom: 4px; }
+
+.dia-fila { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.dia-fila select { border: 1px solid var(--linea); background: var(--panel); border-radius: 6px; padding: 6px 8px; }
+.resumen { color: var(--tinta-2); }
+.horas { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 4px; }
+.hora { border: 1px solid var(--linea); background: var(--panel); border-radius: 4px; padding: 4px 0 0; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; gap: 3px; font-weight: 500; min-width: 0; }
+.hora i { display: block; width: 100%; height: 5px; background: var(--e, transparent); border-radius: 0 0 3px 3px; }
+.hora:disabled { cursor: default; color: var(--tinta-2); opacity: .45; }
+.hora[aria-pressed="true"] { border-color: var(--acento); box-shadow: inset 0 0 0 1px var(--acento); color: var(--acento); }
+.minutos { display: flex; flex-wrap: wrap; gap: 6px; min-height: 34px; }
+.minuto { border: 1px solid var(--linea); border-left: 5px solid var(--e, var(--linea)); background: var(--panel);
+  border-radius: 4px; padding: 4px 10px; cursor: pointer; font-weight: 500; }
+.minuto[aria-pressed="true"] { background: var(--acento); color: var(--sobre-acento); border-color: var(--acento); border-left-color: var(--e); }
+.leyenda { display: flex; flex-wrap: wrap; gap: 6px 10px; }
+
+.tabla-caja { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; min-width: 420px; }
+th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--linea); }
+th { color: var(--tinta-2); font-weight: 500; font-size: 13px; }
+.nota { color: var(--tinta-2); font-size: 13px; }
+#accesos[hidden] { display: none; }
+
+@media (max-width: 760px) {
+  .horas { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .barra .momento { font-size: 28px; }
+}
+</style>
+</head>
+<body>
+<div class="pagina">
+
+  <header class="cabecera">
+    <div>
+      <h1>Historial MS4M</h1>
+      <p>Estados de equipos y auxiliares del Sistema Control for Miners, una foto <span id="intervalo">cada minuto</span>.</p>
+    </div>
+    <div class="ultima" id="ultima" aria-live="polite"></div>
+  </header>
+
+  <p class="alerta" id="alerta" role="status" hidden></p>
+
+  <section class="tarjeta" aria-label="Captura seleccionada">
+    <div class="barra">
+      <span class="momento" id="momento">--:--</span>
+      <span class="fecha" id="fecha-larga"></span>
+      <span id="estado-sel"></span>
+      <span class="hueco"></span>
+      <button class="boton" id="anterior" type="button">◀ Anterior</button>
+      <button class="boton" id="siguiente" type="button">Siguiente ▶</button>
+      <button class="boton principal" id="ir-ultima" type="button">Ir a la última</button>
+      <label class="seguir" for="seguir"><input type="checkbox" id="seguir" checked> Seguir la última</label>
+    </div>
+    <p class="motivo" id="motivo"></p>
+    <div class="foto" id="foto"></div>
+  </section>
+
+  <section class="tarjeta" aria-label="Línea de tiempo">
+    <div class="dia-fila">
+      <h2>Día</h2>
+      <button class="boton" id="dia-antes" type="button" aria-label="Día anterior">◀</button>
+      <select id="dia" aria-label="Día"></select>
+      <button class="boton" id="dia-despues" type="button" aria-label="Día siguiente">▶</button>
+      <span class="resumen" id="resumen"></span>
+    </div>
+    <div class="horas" id="horas" role="group" aria-label="Hora"></div>
+    <div class="minutos" id="minutos" role="group" aria-label="Capturas de la hora"></div>
+    <div class="leyenda" aria-label="Leyenda">
+      <span class="chip" data-estado="ok">Cuadrada</span>
+      <span class="chip" data-estado="corregida">Corregida sola</span>
+      <span class="chip" data-estado="descuadrada">Descuadrada</span>
+      <span class="chip" data-estado="sin_ventana">MS4M cerrado o error</span>
+    </div>
+  </section>
+
+  <section class="tarjeta" id="accesos" hidden>
+    <h2>Quién abrió esta página</h2>
+    <div class="tabla-caja">
+      <table>
+        <thead><tr><th>Equipo (IP)</th><th>Visitas</th><th>Primera vez</th><th>Última vez</th></tr></thead>
+        <tbody id="accesos-filas"></tbody>
+      </table>
+    </div>
+    <p class="nota">Esta lista solo se muestra cuando la página se abre en la misma computadora que toma las capturas.</p>
+  </section>
+
+</div>
+
+<script>
+const NOMBRES = { ok: "Cuadrada", corregida: "Corregida sola", descuadrada: "Descuadrada", sin_ventana: "MS4M cerrado", error: "Error" };
+const GRAVEDAD = { ok: 0, corregida: 1, descuadrada: 2, sin_ventana: 3, error: 3 };
+const $ = (id) => document.getElementById(id);
+
+// Si la página vive en Supabase (no en local), lee datos y fotos por URL completa del almacén.
+const _local = /^(localhost|127\.|10\.|192\.168\.|172\.)/.test(location.hostname) || location.hostname === "";
+const BASE = _local ? "" : "https://mkvceiogkrslojgeojoo.supabase.co/storage/v1/object/public/historial/";
+
+const est = { dias: [], intervalo: 1, ultima: null, estado: null, dia: null, capturas: [], idx: -1, hora: null, ultimaFull: 0 };
+
+async function traer(url) {
+  const r = await fetch(BASE + url, { cache: "no-store" });
+  if (!r.ok) throw new Error(url + " " + r.status);
+  return r.json();
+}
+
+function chip(estado) {
+  const s = document.createElement("span");
+  s.className = "chip";
+  s.dataset.estado = estado;
+  s.textContent = NOMBRES[estado] || estado;
+  return s;
+}
+
+function haceCuanto(ts) {
+  const min = Math.max(0, Math.round((Date.now() - new Date(ts).getTime()) / 60000));
+  if (min < 1) return "hace menos de 1 min";
+  if (min < 60) return "hace " + min + " min";
+  const h = Math.floor(min / 60);
+  if (h < 48) return "hace " + h + " h " + (min % 60) + " min";
+  return "hace " + Math.floor(h / 24) + " días";
+}
+
+function fechaLarga(fecha) {
+  const [a, m, d] = fecha.split("-").map(Number);
+  return new Date(a, m - 1, d).toLocaleDateString("es-PE", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+}
+
+function pintarCabecera() {
+  $("intervalo").textContent = est.intervalo === 1 ? "cada minuto" : "cada " + est.intervalo + " minutos";
+  const caja = $("ultima");
+  caja.replaceChildren();
+  const alerta = $("alerta");
+  const S = est.estado;
+
+  // 1) MS4M cerrado: las capturas están en pausa (lo dice estado.json)
+  if (S && S.app === "cerrado") {
+    const t = document.createElement("span");
+    t.textContent = "Capturas en pausa";
+    const h = document.createElement("strong");
+    h.textContent = "MS4M cerrado";
+    caja.append(t, h, chip("sin_ventana"));
+    alerta.hidden = false;
+    alerta.textContent = "MS4M está cerrado desde las " + (S.desde ? S.desde.slice(11, 16) : "?") +
+      " (" + haceCuanto(S.desde || S.ts) + "). Las capturas están en pausa y se reanudan solas cuando se abra el aplicativo.";
+    document.title = "⚠ MS4M cerrado — Historial MS4M";
+    return;
+  }
+
+  if (!est.ultima) {
+    alerta.hidden = false;
+    alerta.textContent = "Todavía no hay capturas. Revisa que el servicio esté corriendo en la computadora de MS4M.";
+    document.title = "Historial MS4M";
+    return;
+  }
+
+  const u = est.ultima;
+  const t = document.createElement("span");
+  t.textContent = "Última captura";
+  const h = document.createElement("strong");
+  h.textContent = u.hora;
+  const c = document.createElement("span");
+  c.textContent = haceCuanto(u.ts);
+  caja.append(t, h, c, chip(u.estado));
+
+  // 2) servicio detenido: estado.json (o la última captura) dejó de actualizarse
+  const refTs = S ? S.ts : u.ts;
+  const atraso = (Date.now() - new Date(refTs).getTime()) / 60000;
+  if (atraso > Math.max(est.intervalo * 3, 4)) {
+    alerta.hidden = false;
+    alerta.textContent = "No llegan datos nuevos desde hace " + haceCuanto(refTs) +
+      ". Revisa que la computadora de MS4M esté encendida y el servicio corriendo.";
+    document.title = "⚠ Sin datos — Historial MS4M";
+  } else if (GRAVEDAD[u.estado] >= 2) {
+    alerta.hidden = false;
+    alerta.textContent = "La última captura no salió bien: " + (u.motivo || NOMBRES[u.estado]);
+    document.title = "Historial MS4M";
+  } else {
+    alerta.hidden = true;
+    document.title = "Historial MS4M";
+  }
+}
+
+function pintarDias() {
+  const sel = $("dia");
+  sel.replaceChildren();
+  for (const d of [...est.dias].reverse()) {
+    const o = document.createElement("option");
+    o.value = d.fecha;
+    o.textContent = d.fecha.split("-").reverse().join("/") + " · " + d.n + " capturas";
+    sel.append(o);
+  }
+  if (est.dia) sel.value = est.dia;
+  const i = est.dias.findIndex((d) => d.fecha === est.dia);
+  $("dia-antes").disabled = i <= 0;
+  $("dia-despues").disabled = i < 0 || i >= est.dias.length - 1;
+}
+
+function pintarLinea() {
+  const caps = est.capturas;
+  const problemas = caps.filter((c) => GRAVEDAD[c.estado] >= 2).length;
+  $("resumen").textContent = caps.length + " capturas" + (problemas ? " · " + problemas + " con problema" : " · todas bien");
+
+  const porHora = Array.from({ length: 24 }, () => []);
+  caps.forEach((c, i) => porHora[Number(c.hora.slice(0, 2))].push(i));
+
+  const horas = $("horas");
+  horas.replaceChildren();
+  porHora.forEach((lista, h) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "hora";
+    b.disabled = lista.length === 0;
+    b.setAttribute("aria-pressed", String(h === est.hora));
+    b.title = lista.length + " capturas a las " + String(h).padStart(2, "0") + " h";
+    if (lista.length) {
+      const peor = lista.map((i) => caps[i].estado).sort((a, b2) => GRAVEDAD[b2] - GRAVEDAD[a])[0];
+      b.dataset.estado = peor;
+    }
+    const n = document.createElement("span");
+    n.textContent = String(h).padStart(2, "0");
+    b.append(n, document.createElement("i"));
+    b.addEventListener("click", () => elegir(lista[lista.length - 1], true));
+    horas.append(b);
+  });
+
+  const minutos = $("minutos");
+  minutos.replaceChildren();
+  (est.hora == null ? [] : porHora[est.hora]).forEach((i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "minuto";
+    b.dataset.estado = caps[i].estado;
+    b.setAttribute("aria-pressed", String(i === est.idx));
+    b.textContent = caps[i].hora;
+    b.title = NOMBRES[caps[i].estado] || caps[i].estado;
+    b.addEventListener("click", () => elegir(i, true));
+    minutos.append(b);
+  });
+}
+
+function pintarCaptura() {
+  const c = est.capturas[est.idx];
+  const foto = $("foto");
+  $("anterior").disabled = est.idx <= 0;
+  $("siguiente").disabled = est.idx < 0 || est.idx >= est.capturas.length - 1;
+  $("estado-sel").replaceChildren();
+  if (!c) {
+    $("momento").textContent = "--:--";
+    $("fecha-larga").textContent = "";
+    $("motivo").textContent = "";
+    foto.replaceChildren();
+    return;
+  }
+  $("momento").textContent = c.hora;
+  $("fecha-larga").textContent = fechaLarga(est.dia);
+  $("estado-sel").append(chip(c.estado));
+  $("motivo").textContent = c.motivo || "";
+  if (c.archivo) {
+    let img = foto.querySelector("img");
+    if (!img) {
+      foto.replaceChildren();
+      img = document.createElement("img");
+      img.addEventListener("click", () => foto.classList.toggle("real"));
+      foto.append(img);
+    }
+    if (img.dataset.archivo !== c.archivo) {
+      img.dataset.archivo = c.archivo;
+      img.src = BASE + c.archivo;
+      if (c.ancho) { img.width = c.ancho; img.height = c.alto; }
+    }
+    img.alt = "Captura de MS4M de las " + c.hora + " (" + (NOMBRES[c.estado] || c.estado) + ")";
+  } else {
+    const d = document.createElement("div");
+    d.className = "sin-foto";
+    const b = document.createElement("b");
+    b.textContent = "Sin foto a las " + c.hora;
+    const t = document.createElement("span");
+    t.textContent = c.motivo || "No se pudo tomar la captura.";
+    d.append(b, t);
+    foto.replaceChildren(d);
+  }
+}
+
+function elegir(i, manual) {
+  if (i == null || i < 0 || i >= est.capturas.length) return;
+  est.idx = i;
+  est.hora = Number(est.capturas[i].hora.slice(0, 2));
+  if (manual) {
+    const esUltima = est.dia === est.dias.at(-1)?.fecha && i === est.capturas.length - 1;
+    $("seguir").checked = esUltima;
+  }
+  pintarCaptura();
+  pintarLinea();
+}
+
+async function cargarDia(fecha, mantener) {
+  const dia = await traer("datos/" + fecha + ".json");
+  const antes = mantener ? est.capturas[est.idx]?.ts : null;
+  est.dia = fecha;
+  est.capturas = dia.capturas || [];
+  let i = est.capturas.length - 1;
+  if (antes && !$("seguir").checked) {
+    const j = est.capturas.findIndex((c) => c.ts === antes);
+    if (j >= 0) i = j;
+  }
+  pintarDias();
+  if (i >= 0) elegir(i, false);
+  else { est.idx = -1; est.hora = null; pintarCaptura(); pintarLinea(); }
+}
+
+// Agrega solo la última captura (de dias.json "ultima") sin rebajar todo el día: ahorra mucho ancho de banda
+function aplicarUltima() {
+  const u = est.ultima;
+  if (!u || !u.archivo) return;
+  const ult = est.capturas[est.capturas.length - 1];
+  if (!ult || ult.ts !== u.ts) est.capturas.push(u);
+  pintarDias();
+  if ($("seguir").checked) elegir(est.capturas.length - 1, false);
+  else pintarLinea();
+}
+
+async function refrescar() {
+  try {
+    try { est.estado = await traer("datos/estado.json"); } catch (e) { est.estado = null; }
+    const indice = await traer("datos/dias.json");
+    est.dias = indice.dias || [];
+    est.intervalo = indice.intervalo_min || 1;
+    est.ultima = indice.ultima || null;
+    pintarCabecera();
+    const hoy = est.dias.at(-1)?.fecha;
+    if (!hoy) return;
+    // Resincronización completa cada 10 min; el resto de minutos solo se agrega la captura nueva (muy liviano)
+    const resync = (Date.now() - (est.ultimaFull || 0)) > 600000;
+    if (!est.dia || $("seguir").checked) {
+      if (est.dia !== hoy || !est.capturas.length || resync) { await cargarDia(hoy, false); est.ultimaFull = Date.now(); }
+      else aplicarUltima();
+    } else if (est.dia === hoy) {
+      if (!est.capturas.length || resync) { await cargarDia(hoy, true); est.ultimaFull = Date.now(); }
+      else aplicarUltima();
+    } else {
+      pintarDias();
+    }
+  } catch (e) {
+    const alerta = $("alerta");
+    alerta.hidden = false;
+    alerta.textContent = "No se pudo leer el historial. Vuelve a intentar en un momento.";
+  }
+}
+
+async function cargarAccesos() {
+  try {
+    const r = await fetch("api/accesos", { cache: "no-store" });
+    if (!r.ok) return;
+    const datos = await r.json();
+    if (!Array.isArray(datos.resumen)) return;
+    const filas = $("accesos-filas");
+    filas.replaceChildren();
+    const f = (ts) => new Date(ts).toLocaleString("es-PE", { dateStyle: "short", timeStyle: "short" });
+    for (const a of datos.resumen) {
+      const tr = document.createElement("tr");
+      for (const v of [a.ip === "127.0.0.1" || a.ip === "::1" ? a.ip + " (esta computadora)" : a.ip, a.visitas, f(a.primera), f(a.ultima)]) {
+        const td = document.createElement("td");
+        td.textContent = v;
+        tr.append(td);
+      }
+      filas.append(tr);
+    }
+    $("accesos").hidden = false;
+  } catch (e) { /* en el artifact no existe esta lista */ }
+}
+
+$("anterior").addEventListener("click", () => elegir(est.idx - 1, true));
+$("siguiente").addEventListener("click", () => elegir(est.idx + 1, true));
+$("ir-ultima").addEventListener("click", () => { $("seguir").checked = true; refrescar(); });
+$("seguir").addEventListener("change", () => { if ($("seguir").checked) refrescar(); });
+$("dia").addEventListener("change", () => { $("seguir").checked = false; cargarDia($("dia").value, false); });
+function moverDia(paso) {
+  const i = est.dias.findIndex((d) => d.fecha === est.dia) + paso;
+  if (i < 0 || i >= est.dias.length) return;
+  $("seguir").checked = false;
+  cargarDia(est.dias[i].fecha, false);
+}
+$("dia-antes").addEventListener("click", () => moverDia(-1));
+$("dia-despues").addEventListener("click", () => moverDia(1));
+addEventListener("keydown", (e) => {
+  if (e.target.closest("select, input")) return;
+  if (e.key === "ArrowLeft") elegir(est.idx - 1, true);
+  if (e.key === "ArrowRight") elegir(est.idx + 1, true);
+});
+
+refrescar();
+cargarAccesos();
+setInterval(refrescar, 60000);
+setInterval(pintarCabecera, 15000);
+</script>
+</body>
+</html>
